@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#16131f">
+<title>Kharcha</title>
+<style>
+*{box-sizing:border-box}
+:root{--bg:#16131f;--s1:#211c2e;--s2:#2d2640;--ln:#3a3350;--tx:#ece6f5;--mut:#9b92b3;--gold:#f2b84b;--ok:#5ec8b0;--bad:#ef6b5b}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+main{padding:calc(env(safe-area-inset-top) + 18px) 18px 100px;max-width:560px;margin:auto}
+h1,h2,.big{font-family:Georgia,serif;font-weight:400;margin:0}
+h1{font-size:30px}h2{font-size:20px;margin:0 0 8px}
+section{border-top:1px solid var(--ln);margin-top:24px;padding-top:16px}
+p{margin:6px 0}.mut{color:var(--mut);font-size:13px}
+.big{font-size:60px;line-height:1.05;color:var(--gold);letter-spacing:-1.5px}.big.neg{color:var(--bad)}
+.bar{height:8px;border-radius:4px;background:var(--s2);overflow:hidden;margin:5px 0 12px}.bar i{display:block;height:100%}
+input,select,textarea{background:var(--s1);color:var(--tx);border:1px solid var(--ln);border-radius:8px;padding:10px;font:inherit;min-width:0}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center}.row input{flex:1 1 90px}.row input:first-child{flex:1 1 150px}
+button{font:inherit;color:var(--tx);background:var(--s2);border:0;border-radius:8px;padding:10px 14px}
+.pri{background:var(--gold);color:#241a05;font-weight:600}
+.add{background:none;border:1px dashed var(--ln);color:var(--mut);width:100%}
+.x{background:none;color:var(--mut);padding:0 10px;font-size:20px}
+.li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--ln)}
+.li b{font-weight:500}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--s1);border-top:1px solid var(--ln);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;background:none;border-radius:0;padding:16px 0;color:var(--mut)}
+nav button.on{color:var(--gold);box-shadow:inset 0 -3px var(--gold)}
+#sh{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end}#sh.o{display:flex}
+#sh>div{background:var(--s1);width:100%;padding:18px;border-radius:14px 14px 0 0}
+#sh textarea{width:100%;height:160px;margin-bottom:10px}
+#t{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:8px 16px;border-radius:20px;display:none}
+</style></head><body>
+<main id="v"></main>
+<nav><button data-t="today" onclick="go('today')">Today</button><button data-t="spend" onclick="go('spend')">Spend</button><button data-t="plan" onclick="go('plan')">Plan</button></nav>
+<div id="sh" onclick="if(event.target==this)shut()"></div><div id="t"></div>
+<script>
+const $=s=>document.querySelector(s);
+const inr=n=>(n<0?'-':'')+'₹'+Math.abs(Math.round(n)).toLocaleString('en-IN');
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+function uid(){return Math.random().toString(36).slice(2,9)}
+const e=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sum=(a,f)=>a.reduce((s,x)=>s+(+x[f]||0),0);
+const K='kharcha1';let S;try{S=JSON.parse(localStorage.getItem(K))}catch(_){}
+S=S||{income:[],loans:[],fixed:[],exp:[],adj:{},sav:{emg:0,goal:0},done:{},set:{payday:0},
+cats:['Groceries','Eating out & delivery','Transport','Health','Phone & internet','Shopping','Entertainment','Personal care','Subscriptions','Gifts & family','Other'].map(n=>({id:uid(),name:n,limit:0}))};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(_){}};
+let tab='today';
+function go(t){tab=t;render();scrollTo(0,0)}
+function toast(m){const t=$('#t');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',1800)}
+function sheet(h){const s=$('#sh');s.innerHTML='<div>'+h+'</div>';s.classList.add('o')}
+function shut(){$('#sh').classList.remove('o')}
+
+function calc(){const t=new Date();t.setHours(0,0,0,0);const P=+S.set.payday;
+const pd=(y,m)=>P?new Date(y,m,P):new Date(y,m+1,0);
+let a=pd(t.getFullYear(),t.getMonth());if(a>t)a=pd(t.getFullYear(),t.getMonth()-1);
+const b=pd(a.getFullYear(),a.getMonth()+1),k=ymd(a),n=Math.round((b-a)/864e5),left=Math.round((b-t)/864e5);
+const inc=sum(S.income,'amount')-(+S.adj[k]||0),emi=sum(S.loans,'emi'),fix=sum(S.fixed,'amount'),free=inc-emi-fix;
+const sv=Math.max(0,Math.round(Math.min(inc*.2,free*.6)/100)*100),sp=free-sv;
+const ex=S.exp.filter(x=>x.date>=k&&x.date<ymd(b)),spent=sum(ex,'amt'),today=sum(ex.filter(x=>x.date==ymd(t)),'amt');
+const ep=S.sav.emg<3*(emi+fix)?Math.round(sv*.6):0;
+return{t,a,b,k,n,left,inc,emi,fix,free,sv,sp,ex,spent,today,rem:sp-spent,ep,gp:sv-ep}}
+
+function vToday(){const c=calc();
+if(!S.income.length)return `<h1>Kharcha</h1><p class=mut>Your money, until payday.</p><section><h2>Start in Plan</h2><p>Add your income, EMIs and fixed bills. Kharcha then works out what you can safely spend each day until payday.</p><button class=pri onclick="go('plan')">Open Plan</button></section>`;
+const allow=(c.sp-(c.spent-c.today))/Math.max(c.left,1),safe=allow-c.today;
+const tp=(c.n-c.left)/c.n*100,mp=c.sp>0?Math.min(c.spent/c.sp*100,100):100,fast=mp>tp+5;
+const cats=S.cats.map(k=>({...k,s:sum(c.ex.filter(x=>x.cat==k.id),'amt')})).filter(k=>k.s>0||k.limit>0).sort((a,b)=>b.s-a.s);
+const mx=Math.max(...cats.map(k=>k.limit||k.s),1),top=cats[0];
+const due=S.loans.filter(l=>l.day).map(l=>{let d=new Date(c.t.getFullYear(),c.t.getMonth(),+l.day);if(d<c.t)d=new Date(c.t.getFullYear(),c.t.getMonth()+1,+l.day);return{l,n:Math.round((d-c.t)/864e5)}}).filter(x=>x.n<=7).sort((a,b)=>a.n-b.n);
+const d=S.done[c.k],tgt=3*(c.emi+c.fix);
+return `<p class=mut>${c.left} days to payday</p>
+<p class=mut style="margin-top:18px">${safe<0?'Over today by':'Safe to spend today'}</p>
+<div class="big ${safe<0?'neg':''}">${inr(Math.abs(safe))}</div>
+<p class=mut>${c.rem<0?'Over the cycle budget by '+inr(-c.rem):inr(c.rem)+' left of '+inr(c.sp)+' for this cycle'}</p>
+${c.sp<=0?'<p style="color:var(--bad)">Your EMIs and fixed bills use up all your income. Check Plan.</p>':''}
+<section><h2>Pace</h2>
+<div class=mut>Days gone, ${Math.round(tp)}%</div><div class=bar><i style="width:${tp}%;background:var(--mut)"></i></div>
+<div class=mut>Money used, ${Math.round(mp)}%</div><div class=bar><i style="width:${mp}%;background:${fast?'var(--bad)':'var(--ok)'}"></i></div>
+<p>${fast?'Money is going faster than the days. Slow down.':'You are on pace.'}</p>
+${top&&top.s>0&&c.spent>0?`<p class=mut>${e(top.name)} has taken ${Math.round(top.s/c.spent*100)}% of what you spent.</p>`:''}</section>
+${cats.length?`<section><h2>Where it went</h2>${cats.map(k=>{const r=k.limit?k.s/k.limit:0,col=r>=1?'var(--bad)':r>=.8?'var(--gold)':'var(--ok)';return `<div class=li style="border:0;padding-bottom:0"><span>${e(k.name)}</span><span>${inr(k.s)}${k.limit?' of '+inr(k.limit):''}</span></div><div class=bar><i style="width:${Math.min(100,(k.limit||k.s)?k.s/mx*100:0)}%;background:${col}"></i></div>`}).join('')}</section>`:''}
+${due.length?`<section><h2>EMIs coming up</h2>${due.map(x=>`<div class=li><span>${e(x.l.name||'Loan')}</span><span>${inr(x.l.emi)}, ${x.n?'in '+x.n+' day'+(x.n>1?'s':''):'today'}</span></div>`).join('')}</section>`:''}
+${c.sv>0?`<section><h2>Savings</h2><p>This cycle: ${inr(c.ep)} to the emergency fund, ${inr(c.gp)} to travel and goals.</p><p class=mut>Emergency fund ${inr(S.sav.emg)} of ${inr(tgt)}. Goals ${inr(S.sav.goal)}.</p><button class="${d?'':'pri'}" onclick="setAside()">${d?'Undo: set aside':'I set this aside'}</button></section>`:''}`}
+
+function setAside(){const c=calc(),d=S.done[c.k];if(d){S.sav.emg-=d.e;S.sav.goal-=d.g;delete S.done[c.k]}else{S.done[c.k]={e:c.ep,g:c.gp};S.sav.emg+=c.ep;S.sav.goal+=c.gp}save();render()}
+
+function vSpend(){const c=calc(),L=[...S.exp].sort((a,b)=>b.date.localeCompare(a.date)).slice(0,80);
+return `<h1>Spend</h1><p class=mut>This cycle so far: ${inr(c.spent)}</p>
+<div class=row><input id=ea type=number inputmode=decimal placeholder="Amount ₹" style="flex:1 1 100%;font-size:22px">
+<select id=ec style="flex:1 1 140px">${S.cats.map(k=>`<option value=${k.id}>${e(k.name)}`).join('')}</select>
+<select id=ep style="flex:1 1 90px"><option>UPI<option>Cash<option>Card<option>Other</select>
+<input id=ed type=date value=${ymd(c.t)} style="flex:1 1 140px"><input id=en placeholder="Note (optional)" style="flex:1 1 100%"></div>
+<button class=pri style="width:100%" onclick="addExp()">Add expense</button>
+<section><h2>Recent</h2>${L.length?L.map(x=>{const k=S.cats.find(k=>k.id==x.cat);return `<div class=li><div><b>${e(k?k.name:'Deleted category')}</b><div class=mut>${x.date}, ${x.pay}${x.note?', '+e(x.note):''}</div></div><div>${inr(x.amt)}<button class=x onclick="delExp('${x.id}')">×</button></div></div>`}).join(''):'<p class=mut>Nothing logged yet. Add what you spend as soon as you spend it.</p>'}</section>`}
+
+function addExp(){const a=+$('#ea').value;if(!(a>0))return toast('Enter an amount');
+S.exp.push({id:uid(),amt:a,cat:$('#ec').value,date:$('#ed').value||ymd(new Date()),pay:$('#ep').value,note:$('#en').value.trim()});save();render();toast('Added')}
+function delExp(id){S.exp=S.exp.filter(x=>x.id!=id);save();render()}
+
+const B={income:{name:'',amount:''},loans:{name:'',emi:'',day:'',balance:'',rate:''},fixed:{name:'',amount:''},cats:{name:'',limit:''}};
+function rows(key,fs,lbl){return S[key].map(x=>`<div class=row>${fs.map(([f,ty,ph,w])=>`<input ${ty=='number'?'type=number inputmode=decimal':''} placeholder="${ph}" value="${e(x[f]||'')}" style="flex:1 1 ${w}px" onchange="upd('${key}','${x.id}','${f}',this.value,'${ty}')">`).join('')}<button class=x onclick="del('${key}','${x.id}')">×</button></div>`).join('')+`<button class=add onclick="addRow('${key}')">+ ${lbl}</button>`}
+function upd(k,id,f,v,ty){S[k].find(x=>x.id==id)[f]=ty=='number'?+v:v;save();render()}
+function del(k,id){S[k]=S[k].filter(x=>x.id!=id);save();render()}
+function addRow(k){S[k].push({id:uid(),...B[k]});save();render()}
+
+function vPlan(){const c=calc(),lim=sum(S.cats,'limit');
+const ls=S.loans.filter(l=>+l.balance>0&&+l.rate>0).sort((a,b)=>b.rate-a.rate),sm=S.loans.filter(l=>+l.balance>0).sort((a,b)=>a.balance-b.balance)[0];
+return `<h1>Plan</h1>
+<section><h2>This cycle</h2>
+<div class=li><span>Income</span><span>${inr(c.inc)}</span></div><div class=li><span>EMIs</span><span>-${inr(c.emi)}</span></div><div class=li><span>Fixed bills</span><span>-${inr(c.fix)}</span></div>
+<div class=li><span>Left after must-pays</span><span>${inr(c.free)}</span></div><div class=li><span>Save (20% of income, capped)</span><span>-${inr(c.sv)}</span></div>
+<div class=li><b>You can spend</b><b style="color:var(--gold)">${inr(c.sp)}</b></div>
+${lim>c.sp&&c.sp>0?`<p style="color:var(--bad)">Your category limits add up to ${inr(lim)}, more than the ${inr(c.sp)} you can spend.</p>`:''}</section>
+<section><h2>Income</h2><p class=mut>Add every source. Use the box below when leaves cut this month's pay.</p>${rows('income',[['name','text','Source, e.g. Salary',150],['amount','number','₹ per month',100]],'Add income source')}
+<div class=row><input type=number inputmode=decimal placeholder="Less this month because of leaves ₹" value="${S.adj[c.k]||''}" onchange="S.adj['${c.k}']=+this.value;save();render()"></div></section>
+<section><h2>Loans and EMIs</h2><p class=mut>Name, EMI, due day of month, balance, interest rate %</p>${rows('loans',[['name','text','Loan name',200],['emi','number','EMI ₹',90],['day','number','Due day',70],['balance','number','Balance ₹',100],['rate','number','Rate %',70]],'Add loan')}
+${ls.length?`<p>Any extra money should go to ${e(ls[0].name||'your loan')} first, since it has the highest rate (${ls[0].rate}%).${sm&&sm!==ls[0]?` For a quick win, ${e(sm.name||'the smallest loan')} has the smallest balance.`:''}</p>`:''}</section>
+<section><h2>Fixed bills</h2><p class=mut>Rent, PG, insurance, anything that repeats every month</p>${rows('fixed',[['name','text','Bill name',150],['amount','number','₹ per month',100]],'Add fixed bill')}</section>
+<section><h2>Spending categories</h2><p class=mut>Set a monthly limit. You get a warning at 80% and 100%.</p>${rows('cats',[['name','text','Category',150],['limit','number','Limit ₹',100]],'Add category')}</section>
+<section><h2>Settings and backup</h2><div class=row><span>Payday</span><select onchange="S.set.payday=+this.value;save();render()"><option value=0 ${!S.set.payday?'selected':''}>Last day of month${[...Array(28)].map((_,i)=>`<option value=${i+1} ${S.set.payday==i+1?'selected':''}>Day ${i+1}`).join('')}</select></div>
+<div class=row><button onclick="expCSV()">Share expenses (CSV)</button><button onclick="out('Kharcha backup',JSON.stringify(S))">Back up</button><button onclick="restoreUI()">Restore</button></div></section>`}
+
+async function out(title,text){try{if(navigator.share){await navigator.share({title,text});return}}catch(x){if(x.name=='AbortError')return}
+sheet(`<p>Copy this text and keep it safe.</p><textarea readonly>${e(text)}</textarea><button class=pri onclick="shut()">Done</button>`)}
+function expCSV(){const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+out('Kharcha expenses',['Date,Category,Amount,Payment,Note',...S.exp.map(x=>{const k=S.cats.find(k=>k.id==x.cat);return [x.date,q(k?k.name:''),x.amt,x.pay,q(x.note)].join(',')})].join('\n'))}
+function restoreUI(){sheet(`<p>Paste your backup text. This replaces everything in the app.</p><textarea id=rt></textarea><button class=pri onclick="restore()">Restore</button>`)}
+function restore(){try{const d=JSON.parse($('#rt').value);if(!d.cats||!d.exp)throw 0;S=d;save();shut();render();toast('Restored')}catch(_){toast('That is not a Kharcha backup')}}
+
+function render(){const y=scrollY;$('#v').innerHTML={today:vToday,spend:vSpend,plan:vPlan}[tab]();
+document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==tab));scrollTo(0,y)}
+render();
+</script></body></html>
