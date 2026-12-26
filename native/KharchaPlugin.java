@@ -17,7 +17,7 @@ public class KharchaPlugin extends Plugin{
       Double l=c.getDouble("left");if(l!=null)ed.putFloat("left",l.floatValue());
       ed.putBoolean("hasLeft",Boolean.TRUE.equals(c.getBoolean("hasLeft",false)));
       if(c.getString("rules")!=null)ed.putString("rules",c.getString("rules"));
-      if(c.getString("cats")!=null)ed.putString("cats",c.getString("cats"));
+      for(String k:new String[]{"cats","lim","top","loans","wk"})if(c.getString(k)!=null)ed.putString(k,c.getString(k));
       ed.apply();}
     c.resolve();
   }
@@ -41,6 +41,14 @@ public class KharchaPlugin extends Plugin{
   @PluginMethod public void openAutostart(PluginCall c){
     try{Intent i=new Intent();i.setClassName("com.miui.securitycenter","com.miui.permcenter.autostart.AutoStartManagementActivity");go(i);}catch(Exception e){appInfo();}
     c.resolve();
+  }
+  @PluginMethod public void schedule(PluginCall c){RemReceiver.plan(getContext());c.resolve();}
+  @PluginMethod public void saveBackup(PluginCall c){
+    try{if(Build.VERSION.SDK_INT<29){c.reject("old android");return;}
+      ContentValues v=new ContentValues();v.put(android.provider.MediaStore.Downloads.DISPLAY_NAME,c.getString("name","kharcha-backup.json"));v.put(android.provider.MediaStore.Downloads.MIME_TYPE,"application/json");
+      Uri u=getContext().getContentResolver().insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI,v);
+      try(java.io.OutputStream o=getContext().getContentResolver().openOutputStream(u)){o.write(c.getString("text","").getBytes("UTF-8"));}
+      c.resolve();}catch(Exception e){c.reject("backup failed");}
   }
   @PluginMethod public void scanOld(PluginCall c){
     long since=c.getLong("since",0L);int n=0;
